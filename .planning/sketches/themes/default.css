@@ -1,0 +1,37 @@
+/* TownSquare — Pixel Art Game Theme */
+:root {
+  --color-bg: #1a2818;
+  --color-surface: #0a0f0a;
+  --color-border: #2a3a2a;
+  --color-text: #c8d8c0;
+  --color-text-muted: #6a8060;
+  --color-primary: #4a7c59;
+  --color-primary-hover: #5a9c6d;
+  --color-accent: #c8a830;
+  --color-danger: #aa3333;
+  --color-success: #44aa66;
+
+  --font-sans: 'Courier New', monospace;
+  --font-mono: 'Courier New', monospace;
+  --text-xs: 0.625rem;
+  --text-sm: 0.75rem;
+  --text-base: 0.875rem;
+  --text-lg: 1rem;
+  --text-xl: 1.125rem;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --radius-full: 2px;
+
+  --shadow-sm: 0 1px 2px rgba(0,0,0,0.4);
+  --shadow-md: 0 2px 4px rgba(0,0,0,0.5);
+  --shadow-lg: 0 4px 8px rgba(0,0,0,0.6);
+}

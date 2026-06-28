@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>TownSquare — Sketch 001: World Interface</title>
+<link rel="stylesheet" href="../themes/default.css">
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#111; overflow:hidden; font-family:'Courier New',monospace; }
+
+#vnav {
+  position:fixed; top:0; left:0; right:0; z-index:9998;
+  background:rgba(8,12,8,0.96); border-bottom:1px solid #1e2e1e;
+  padding:5px 14px; display:flex; align-items:center; gap:8px;
+}
+.vtab {
+  padding:3px 10px; border:1px solid #2a3a2a; background:transparent;
+  color:#556655; cursor:pointer; font-family:'Courier New',monospace; font-size:10px;
+  letter-spacing:.05em; transition:all .15s;
+}
+.vtab.active { background:#1a3d1a; color:#7dc87d; border-color:#3a6a3a; }
+.vtab:hover:not(.active) { color:#aaa; border-color:#445544; }
+.vtab.winner::after { content:' ★'; color:#c8a830; }
+
+#gwrap { position:fixed; top:27px; left:0; right:0; bottom:0; }
+canvas { width:100%; height:100%; image-rendering:pixelated; display:block; }
+</style>
+</head>
+<body>
+
+<div id="vnav">
+  <span style="color:#4a7c59;font-size:10px;letter-spacing:.1em;margin-right:8px;font-weight:bold;">▶ TOWNSQUARE</span>
+  <button class="vtab active" onclick="setVariant('a',this)">A: Open Commons</button>
+  <button class="vtab" onclick="setVariant('b',this)">B: Dense Village</button>
+  <button class="vtab" onclick="setVariant('c',this)">C: Zoned Districts</button>
+  <span style="color:#334433;font-size:9px;margin-left:12px;" id="variant-desc">Sparse world — social presence highly visible</span>
+</div>
+
+<div id="gwrap"><canvas id="c"></canvas></div>
+
+<div id="stool" style="position:fixed;bottom:10px;right:10px;z-index:9999;font-family:'Courier New',monospace;font-size:9px;background:rgba(0,0,0,.75);color:#556655;padding:5px 9px;border-radius:3px;opacity:.3;transition:opacity .2s;line-height:1.6"
+     onmouseenter="this.style.opacity=1" onmouseleave="this.style.opacity=.3">
+  Sketch 001 · TownSquare World<br>
+  <span style="color:#334433">WASD to explore</span>
+</div>
+
+<script>
+// ════════════════════════════════════════════════════════
+//  TOWNSQUARE — Full-Screen Pixel Art World Mockup
+// ════════════════════════════════════════════════════════
+
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+
+const TILE = 48;       // tile size in canvas pixels
+const WORLD_W = 80;
+const WORLD_H = 64;
+const PIXEL = 2;       // render at half res, scale 2x (pixel art effect)
+
+// ── Deterministic hash for terrain variety ──────────────────────────
+const hxy = (x, y) => Math.abs((x * 374761393 + y * 668265263) ^ (x * 668265263 + y * 374761393)) % 1000;
+
+// ── Variant Definitions ─────────────────────────────────────────────
+const VARIANTS = {
+  a: {
+    name: 'Open Commons',
+    desc: 'Sparse world — social presence highly visible',
+    onlineCount: 12,
+    playerStart: [38, 30],
+    objects: [
+      { type:'library', wx:22, wy:18, content:'History of Rome' },
+      { type:'board',   wx:50, wy:26, content:'Daily Digest' },
+      { type:'shrine',  wx:28, wy:44, content:'Ancient Philosophy' },
+    ],
+    trees: [
+      [5,5],[8,7],[6,10],[11,4],[13,6],
+      [62,6],[64,9],[60,12],[66,14],
+      [8,50],[11,52],[57,48],[60,50],[62,45],
+      [34,6],[36,8],[33,9],
+      [20,30],[21,32],
+      [48,40],[50,42],
+    ],
+    npcs: [
+      { name:'sara',    color:'#e87070', hair:'#a03030', wx:24, wy:19, reading:'History of Rome',    wander:3 },
+      { name:'anon_42', color:'#7090e8', hair:'#304080', wx:42, wy:32, reading:null,                 wander:7 },
+      { name:'marcus',  color:'#e8c050', hair:'#806020', wx:52, wy:25, reading:'Daily Digest',       wander:2 },
+      { name:'priya',   color:'#70e870', hair:'#308030', wx:30, wy:42, reading:null,                 wander:5 },
+    ],
+  },
+  b: {
+    name: 'Dense Village',
+    desc: 'Path network — players feel "found" between trees',
+    onlineCount: 28,
+    playerStart: [36, 30],
+    objects: [
+      { type:'library', wx:20, wy:14, content:'Great Library' },
+      { type:'board',   wx:46, wy:20, content:'Notice Board' },
+      { type:'shrine',  wx:30, wy:40, content:'Book Shrine' },
+      { type:'library', wx:56, wy:36, content:'Archives' },
+    ],
+    trees: [
+      // Top hedge
+      [8,4],[10,4],[12,4],[14,4],[16,4],[18,4],[20,4],[22,4],[24,4],[26,4],[28,4],[30,4],[32,4],[34,4],[36,4],[38,4],[40,4],[42,4],[44,4],[46,4],[48,4],[50,4],[52,4],[54,4],[56,4],[58,4],
+      // Left hedge
+      [5,6],[5,8],[5,10],[5,12],[5,14],[5,16],[5,18],[5,20],[5,22],[5,24],[5,26],[5,28],[5,30],[5,32],[5,34],[5,36],[5,38],[5,40],[5,42],[5,44],[5,46],[5,48],[5,50],
+      // Right hedge
+      [62,6],[62,8],[62,10],[62,12],[62,14],[62,16],[62,18],[62,20],[62,22],[62,24],[62,26],[62,28],[62,30],[62,32],[62,34],[62,36],[62,38],[62,40],[62,42],[62,44],
+      // Bottom hedge
+      [8,52],[10,52],[12,52],[14,52],[16,52],[18,52],[20,52],[22,52],[24,52],[26,52],[28,52],[30,52],[32,52],[34,52],[36,52],[38,52],[40,52],[42,52],[44,52],[46,52],[48,52],[50,52],[52,52],[54,52],[56,52],
+      // Internal clusters
+      [26,22],[27,23],[28,21],
+      [42,28],[43,29],[44,27],
+      [16,36],[17,37],[15,35],
+      [52,40],[53,41],[51,39],
+      [35,14],[36,15],
+    ],
+    npcs: [
+      { name:'sara',    color:'#e87070', hair:'#a03030', wx:22, wy:15, reading:'Great Library',    wander:2 },
+      { name:'anon_42', color:'#7090e8', hair:'#304080', wx:38, wy:28, reading:null,               wander:8 },
+      { name:'marcus',  color:'#e8c050', hair:'#806020', wx:48, wy:21, reading:'Notice Board',     wander:2 },
+      { name:'priya',   color:'#70e870', hair:'#308030', wx:32, wy:38, reading:'Book Shrine',      wander:3 },
+      { name:'dev_k',   color:'#c070e8', hair:'#602090', wx:58, wy:35, reading:null,               wander:4 },
+    ],
+  },
+  c: {
+    name: 'Zoned Districts',
+    desc: 'Color-coded districts — topic areas visible in the world',
+    onlineCount: 47,
+    playerStart: [38, 30],
+    zones: [
+      { name:'Science',    x:8,  y:6,  w:25, h:20, color:'rgba(40,80,200,0.10)',  label:'#5588ff' },
+      { name:'History',    x:38, y:6,  w:25, h:20, color:'rgba(180,100,20,0.10)', label:'#dd8833' },
+      { name:'Arts',       x:8,  y:32, w:25, h:20, color:'rgba(180,30,140,0.08)', label:'#cc55aa' },
+      { name:'Philosophy', x:38, y:32, w:25, h:20, color:'rgba(20,140,70,0.08)',  label:'#44cc77' },
+    ],
+    objects: [
+      { type:'shrine',  wx:16, wy:13, content:'Physics Archives' },
+      { type:'library', wx:47, wy:13, content:'History Hall' },
+      { type:'board',   wx:16, wy:40, content:'Arts Bulletin' },
+      { type:'shrine',  wx:47, wy:40, content:'Philosophy Grove' },
+    ],
+    trees: [
+      // Vertical divider (center column)
+      [35,4],[35,6],[35,8],[35,10],[35,12],[35,14],[35,16],[35,18],[35,20],[35,22],[35,24],[35,26],[35,28],
+      [35,34],[35,36],[35,38],[35,40],[35,42],[35,44],[35,46],[35,48],[35,50],
+      // Horizontal divider (center row)
+      [8,30],[10,30],[12,30],[14,30],[16,30],[18,30],[20,30],[22,30],[24,30],[26,30],[28,30],[30,30],[32,30],
+      [38,30],[40,30],[42,30],[44,30],[46,30],[48,30],[50,30],[52,30],[54,30],[56,30],[58,30],[60,30],
+      // Outer border
+      [6,4],[8,4],[10,4],[12,4],[14,4],[16,4],[18,4],[20,4],[22,4],[24,4],[26,4],[28,4],[30,4],[32,4],[33,4],
+      [37,4],[38,4],[40,4],[42,4],[44,4],[46,4],[48,4],[50,4],[52,4],[54,4],[56,4],[58,4],[60,4],[62,4],
+      [4,6],[4,8],[4,10],[4,12],[4,14],[4,16],[4,18],[4,20],[4,22],[4,24],[4,26],[4,28],[4,30],
+      [4,32],[4,34],[4,36],[4,38],[4,40],[4,42],[4,44],[4,46],[4,48],[4,50],[4,52],
+    ],
+    npcs: [
+      { name:'sara',    color:'#5588ff', hair:'#224488', wx:18, wy:12, reading:'Black Holes',  wander:3 },
+      { name:'marcus',  color:'#dd8833', hair:'#884420', wx:49, wy:12, reading:'Roman History',wander:2 },
+      { name:'priya',   color:'#cc55aa', hair:'#882288', wx:18, wy:43, reading:'Modern Art',   wander:3 },
+      { name:'dev_k',   color:'#44cc77', hair:'#228844', wx:49, wy:43, reading:'Plato',        wander:2 },
+      { name:'anon_42', color:'#aaaaaa', hair:'#666666', wx:28, wy:22, reading:null,           wander:10 },
+    ],
+  }
+};
+
+// ── Game State ─────────────────────────────────────────────────────────
+let currentVariant = 'a';
+let vdata = VARIANTS['a'];
+let cam = { x:0, y:0 };
+let player = { wx:38, wy:30, moving:false };
+let keys = {};
+let frameCount = 0;
+let wasdAlpha = 1.0;
+let wasdFading = false;
+let notif = { text:'', alpha:0, timer:0 };
+let npcStates = [];
+
+function initVariant(key) {
+  currentVariant = key;
+  vdata = VARIANTS[key];
+  player.wx = vdata.playerStart[0];
+  player.wy = vdata.playerStart[1];
+  player.moving = false;
+  wasdAlpha = 1.0;
+  wasdFading = false;
+  frameCount = 0;
+  document.getElementById('variant-desc').textContent = vdata.desc;
+
+  npcStates = vdata.npcs.map((npc, i) => ({
+    ...npc,
+    x: npc.wx * TILE,
+    y: npc.wy * TILE,
+    vx: 0, vy: 0,
+    bobPhase: i * 1.57,
+    wanderAngle: (i / vdata.npcs.length) * Math.PI * 2,
+    wanderTimer: 60 + i * 40,
+  }));
+
+  // Show ambient notification
+  const reader = vdata.npcs.find(n => n.reading);
+  if (reader) showNotif(`${reader.name} is reading "${reader.reading}"`);
+}
+
+function showNotif(text) {
+  notif.text = text;
+  notif.alpha = 1;
+  notif.timer = 220;
+}
+
+// ── Canvas Resize ───────────────────────────────────────────────────────
+function resize() {
+  const wrapper = document.getElementById('gwrap');
+  // Half resolution for pixel art 2x scale effect
+  canvas.width  = Math.floor(wrapper.clientWidth  / PIXEL);
+  canvas.height = Math.floor(wrapper.clientHeight / PIXEL);
+  ctx.imageSmoothingEnabled = false;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ── Input ───────────────────────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  keys[k] = true;
+  if (['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d'].includes(k)) {
+    e.preventDefault();
+    if (!wasdFading) { wasdFading = true; }
+  }
+});
+document.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+// ── Drawing Helpers ─────────────────────────────────────────────────────
+
+function drawGrassTile(x, y, wx, wy) {
+  const h = hxy(wx, wy);
+  const bases = ['#3d6b4a','#4a7c59','#426e4d','#3a6645','#4d7a55'];
+  ctx.fillStyle = bases[h % bases.length];
+  ctx.fillRect(x, y, TILE, TILE);
+  // Subtle grass detail
+  if (h % 5 === 0) {
+    ctx.fillStyle = '#5a9060';
+    ctx.fillRect(x + (h % 22) + 2, y + (h % 18) + 4, 2, 3);
+  }
+  if (h % 9 === 0) {
+    ctx.fillStyle = '#326040';
+    ctx.fillRect(x + (h % 30) + 6, y + (h % 26) + 8, 3, 2);
+  }
+  // Tile grid (very subtle)
+  ctx.fillStyle = 'rgba(0,0,0,0.04)';
+  ctx.fillRect(x, y, TILE, 1);
+  ctx.fillRect(x, y, 1, TILE);
+}
+
+function drawTree(x, y) {
+  // Ground shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.20)';
+  ctx.beginPath(); ctx.ellipse(x+6, y+36, 14, 5, 0, 0, Math.PI*2); ctx.fill();
+  // Trunk
+  ctx.fillStyle = '#5c4a1e';
+  ctx.fillRect(x+2, y+20, 8, 18);
+  ctx.fillStyle = '#4a3a14';
+  ctx.fillRect(x+4, y+22, 3, 14);
+  // Canopy - back layer
+  ctx.fillStyle = '#274a24';
+  ctx.beginPath(); ctx.arc(x+6, y+8, 18, 0, Math.PI*2); ctx.fill();
+  // Mid layer
+  ctx.fillStyle = '#2d5a27';
+  ctx.beginPath(); ctx.arc(x+6, y+6, 15, 0, Math.PI*2); ctx.fill();
+  // Front layer
+  ctx.fillStyle = '#356830';
+  ctx.beginPath(); ctx.arc(x+4, y+2, 12, 0, Math.PI*2); ctx.fill();
+  // Top highlight
+  ctx.fillStyle = '#3d7838';
+  ctx.beginPath(); ctx.arc(x+5, y-4, 8, 0, Math.PI*2); ctx.fill();
+  // Specular dot
+  ctx.fillStyle = '#4a8840';
+  ctx.fillRect(x+3, y-6, 4, 4);
+}
+
+function drawLibrary(x, y) {
+  // Shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  ctx.fillRect(x+6, y+48, 60, 8);
+  // Foundation
+  ctx.fillStyle = '#6a5530';
+  ctx.fillRect(x-2, y+46, 68, 8);
+  // Walls
+  ctx.fillStyle = '#9a8560';
+  ctx.fillRect(x, y+14, 64, 36);
+  ctx.fillStyle = '#8b7350';
+  ctx.fillRect(x+2, y+16, 60, 32);
+  // Brick rows
+  ctx.fillStyle = '#7a6340';
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 5; col++) {
+      ctx.fillRect(x+4+col*12, y+20+row*9, 10, 7);
+    }
+  }
+  // Roof overhang
+  ctx.fillStyle = '#6b2020';
+  ctx.fillRect(x-6, y+6, 76, 12);
+  ctx.fillStyle = '#8b2828';
+  ctx.fillRect(x-4, y+4, 72, 6);
+  // Roof peak
+  ctx.fillStyle = '#aa3030';
+  ctx.fillRect(x-2, y+2, 68, 5);
+  ctx.fillStyle = '#cc4444';
+  ctx.fillRect(x+2, y, 60, 4);
+  // Chimney
+  ctx.fillStyle = '#7a6340';
+  ctx.fillRect(x+50, y-8, 10, 12);
+  ctx.fillStyle = '#5a4320';
+  ctx.fillRect(x+48, y-6, 14, 4);
+  // Windows
+  ctx.fillStyle = '#b8ccd8';
+  ctx.fillRect(x+8,  y+22, 16, 13);
+  ctx.fillRect(x+40, y+22, 16, 13);
+  // Window panes
+  ctx.fillStyle = '#8aaabb';
+  ctx.fillRect(x+10, y+24, 5,  9);
+  ctx.fillRect(x+17, y+24, 5,  9);
+  ctx.fillRect(x+42, y+24, 5,  9);
+  ctx.fillRect(x+49, y+24, 5,  9);
+  // Window glow (indoor light)
+  ctx.fillStyle = 'rgba(255,220,120,0.15)';
+  ctx.fillRect(x+8,  y+22, 16, 13);
+  ctx.fillRect(x+40, y+22, 16, 13);
+  // Door
+  ctx.fillStyle = '#5c3a1e';
+  ctx.fillRect(x+26, y+30, 16, 20);
+  ctx.fillStyle = '#4a2a10';
+  ctx.fillRect(x+28, y+32, 5, 16);
+  ctx.fillRect(x+35, y+32, 5, 16);
+  // Door arch
+  ctx.fillStyle = '#6a4424';
+  ctx.beginPath(); ctx.arc(x+34, y+32, 8, Math.PI, 0); ctx.fill();
+  // Door handle
+  ctx.fillStyle = '#c8a830';
+  ctx.fillRect(x+33, y+42, 3, 3);
+  // Pillars
+  ctx.fillStyle = '#b09070';
+  ctx.fillRect(x+6,  y+18, 6, 30);
+  ctx.fillRect(x+52, y+18, 6, 30);
+  ctx.fillStyle = '#c0a080';
+  ctx.fillRect(x+6,  y+18, 3, 30);
+  // Sign
+  ctx.fillStyle = '#d4b870';
+  ctx.fillRect(x+22, y+17, 20, 7);
+  ctx.fillStyle = '#4a2a10';
+  ctx.font = `4px monospace`;
+  ctx.fillText('LIBRARY', x+24, y+22);
+}
+
+function drawBoard(x, y) {
+  // Shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  ctx.fillRect(x+6, y+38, 14, 6);
+  // Post
+  ctx.fillStyle = '#5c4a1e';
+  ctx.fillRect(x+10, y+16, 6, 26);
+  ctx.fillStyle = '#4a3a14';
+  ctx.fillRect(x+11, y+18, 3, 22);
+  // Post base
+  ctx.fillStyle = '#3a2a08';
+  ctx.fillRect(x+8, y+36, 10, 6);
+  // Board back
+  ctx.fillStyle = '#7a5a14';
+  ctx.fillRect(x, y, 32, 22);
+  // Board face
+  ctx.fillStyle = '#c8a860';
+  ctx.fillRect(x+2, y+2, 28, 18);
+  ctx.fillStyle = '#b89850';
+  ctx.fillRect(x+2, y+2, 14, 18); // left half slightly different
+  // Notice papers
+  ctx.fillStyle = '#f0e8d0';
+  ctx.fillRect(x+4,  y+4,  10, 12);
+  ctx.fillRect(x+16, y+4,  10, 8);
+  ctx.fillRect(x+16, y+14, 10, 5);
+  // Text lines on papers
+  ctx.fillStyle = '#8a7040';
+  ctx.fillRect(x+5,  y+6,  8,  1);
+  ctx.fillRect(x+5,  y+8,  8,  1);
+  ctx.fillRect(x+5,  y+10, 5,  1);
+  ctx.fillRect(x+17, y+6,  8,  1);
+  ctx.fillRect(x+17, y+8,  8,  1);
+  ctx.fillRect(x+17, y+15, 8,  1);
+  // Pushpins
+  ctx.fillStyle = '#cc3333';
+  ctx.fillRect(x+3,  y+3, 3, 3);
+  ctx.fillStyle = '#3366cc';
+  ctx.fillRect(x+15, y+3, 3, 3);
+  ctx.fillRect(x+25, y+3, 3, 3);
+  // Board trim
+  ctx.fillStyle = '#5c3a0a';
+  ctx.fillRect(x, y, 32, 2);
+  ctx.fillRect(x, y+20, 32, 2);
+  ctx.fillRect(x, y, 2, 22);
+  ctx.fillRect(x+30, y, 2, 22);
+}
+
+function drawShrine(x, y, t) {
+  const pulse = 0.55 + 0.45 * Math.sin(t * 0.035);
+  // Outer glow
+  ctx.fillStyle = `rgba(100,150,255,${pulse * 0.10})`;
+  ctx.beginPath(); ctx.arc(x+16, y+18, 32, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = `rgba(120,170,255,${pulse * 0.08})`;
+  ctx.beginPath(); ctx.arc(x+16, y+18, 22, 0, Math.PI*2); ctx.fill();
+  // Ground shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.15)';
+  ctx.beginPath(); ctx.ellipse(x+16, y+44, 18, 5, 0, 0, Math.PI*2); ctx.fill();
+  // Pedestal base
+  ctx.fillStyle = '#44445a';
+  ctx.fillRect(x+2, y+32, 28, 14);
+  // Pedestal mid
+  ctx.fillStyle = '#555570';
+  ctx.fillRect(x+4, y+28, 24, 8);
+  // Pedestal top
+  ctx.fillStyle = '#6666884';
+  ctx.fillRect(x+6, y+25, 20, 6);
+  ctx.fillStyle = '#666688';
+  ctx.fillRect(x+6, y+25, 20, 6);
+  // Stone texture
+  ctx.fillStyle = '#333348';
+  ctx.fillRect(x+4, y+34, 8, 5);
+  ctx.fillRect(x+16, y+36, 10, 5);
+  ctx.fillRect(x+6, y+30, 6, 3);
+  ctx.fillRect(x+18, y+28, 8, 3);
+  // Book closed
+  ctx.fillStyle = '#223366';
+  ctx.fillRect(x+7, y+12, 18, 16);
+  ctx.fillStyle = '#334488';
+  ctx.fillRect(x+9, y+10, 14, 16);
+  // Book spine
+  ctx.fillStyle = '#1a2244';
+  ctx.fillRect(x+9, y+10, 3, 16);
+  // Book pages
+  ctx.fillStyle = '#eeeeff';
+  ctx.fillRect(x+12, y+11, 10, 14);
+  // Page lines
+  ctx.fillStyle = '#ccccee';
+  for (let i = 0; i < 5; i++) {
+    ctx.fillRect(x+13, y+13+i*2, 7+Math.sin(i)*1, 1);
+  }
+  // Book glow overlay
+  ctx.fillStyle = `rgba(160,190,255,${pulse * 0.5})`;
+  ctx.fillRect(x+9, y+10, 14, 16);
+  // Floating particles
+  for (let i = 0; i < 4; i++) {
+    const angle = (t * 0.02 + i * Math.PI / 2);
+    const r = 12 + Math.sin(t * 0.03 + i) * 4;
+    const px = x + 16 + Math.cos(angle) * r;
+    const py = y + 14 + Math.sin(angle) * r * 0.5;
+    ctx.fillStyle = `rgba(180,210,255,${pulse * 0.9})`;
+    ctx.fillRect(px, py, 2, 2);
+  }
+  // Star sparkles
+  if (Math.floor(t / 20) % 3 === 0) {
+    ctx.fillStyle = `rgba(220,240,255,${pulse})`;
+    ctx.fillRect(x+8, y+4, 2, 2);
+    ctx.fillRect(x+22, y+6, 2, 2);
+    ctx.fillRect(x+5, y+16, 2, 2);
+  }
+}
+
+function drawCharacter(x, y, bobPhase, color, hair, isPlayer) {
+  const bob = Math.sin(bobPhase) * 1.5;
+  const py = Math.floor(y + bob);
+
+  // Shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  ctx.beginPath(); ctx.ellipse(x+6, y+22, 7, 3, 0, 0, Math.PI*2); ctx.fill();
+
+  // Shoes
+  ctx.fillStyle = '#181818';
+  ctx.fillRect(x+1, py+20, 5, 3);
+  ctx.fillRect(x+8, py+20, 5, 3);
+  // Legs
+  ctx.fillStyle = '#2a2a44';
+  ctx.fillRect(x+2, py+14, 4, 8);
+  ctx.fillRect(x+8, py+14, 4, 8);
+  ctx.fillStyle = '#1a1a34';
+  ctx.fillRect(x+4, py+15, 2, 7);
+  ctx.fillRect(x+10, py+15, 2, 7);
+
+  // Body
+  ctx.fillStyle = color;
+  ctx.fillRect(x+1, py+6, 10, 10);
+  // Body shading
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  ctx.fillRect(x+8, py+6, 3, 10);
+  // Body highlight
+  ctx.fillStyle = 'rgba(255,255,255,0.12)';
+  ctx.fillRect(x+1, py+6, 3, 10);
+
+  // Arms
+  ctx.fillStyle = color;
+  const armSwing = Math.sin(bobPhase) * 2;
+  ctx.fillRect(x-1, py+7+armSwing, 3, 7);
+  ctx.fillRect(x+10, py+7-armSwing, 3, 7);
+
+  // Neck
+  ctx.fillStyle = '#d4a88a';
+  ctx.fillRect(x+4, py+3, 4, 4);
+
+  // Head
+  ctx.fillStyle = '#f0c090';
+  ctx.fillRect(x+2, py-4, 8, 9);
+  ctx.fillStyle = '#e0b080';
+  ctx.fillRect(x+8, py-2, 2, 7);
+
+  // Hair
+  ctx.fillStyle = hair;
+  ctx.fillRect(x+2, py-4, 8, 4);
+  ctx.fillRect(x+2, py-4, 2, 6);
+  ctx.fillRect(x+8, py-4, 2, 5);
+
+  // Eyes
+  ctx.fillStyle = '#111';
+  ctx.fillRect(x+4, py,   2, 2);
+  ctx.fillRect(x+8, py,   2, 2);
+  // Eye shine
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(x+5, py,   1, 1);
+  ctx.fillRect(x+9, py,   1, 1);
+
+  // Player indicator arrow
+  if (isPlayer) {
+    ctx.fillStyle = 'rgba(255,255,180,0.9)';
+    const ax = x + 6;
+    const ay = py - 10;
+    ctx.fillRect(ax-1, ay, 2, 4);
+    ctx.fillRect(ax-3, ay, 6, 2);
+    ctx.fillRect(ax-2, ay-2, 4, 2);
+  }
+}
+
+function drawNameTag(x, y, name, reading, bobPhase) {
+  const bob = Math.sin(bobPhase) * 1.5;
+  const ty = y - 16 + bob;
+
+  ctx.font = '6px monospace';
+  const tw = ctx.measureText(name).width;
+
+  // Reading bubble (above name tag)
+  if (reading) {
+    ctx.font = '5px monospace';
+    const rw = ctx.measureText('📖').width + 2;
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.fillRect(x + 6 - rw/2 - 3, ty - 16, rw + 6, 10);
+    ctx.fillStyle = '#ffd080';
+    ctx.fillText('📖', x + 6 - rw/2, ty - 8);
+    ctx.font = '6px monospace';
+  }
+
+  // Name tag background
+  ctx.fillStyle = 'rgba(0,0,0,0.60)';
+  ctx.fillRect(x + 6 - tw/2 - 3, ty - 8, tw + 6, 10);
+  ctx.fillStyle = '#ddeedd';
+  ctx.fillText(name, x + 6 - tw/2, ty);
+}
+
+function drawPressE(cx, cy, t) {
+  const pulse = 0.65 + 0.35 * Math.sin(t * 0.07);
+  ctx.font = '7px monospace';
+  const txt = '[ E ] READ';
+  const tw = ctx.measureText(txt).width;
+  ctx.fillStyle = `rgba(10,20,10,${pulse * 0.75})`;
+  ctx.fillRect(cx - tw/2 - 5, cy - 11, tw + 10, 13);
+  ctx.fillStyle = `rgba(200,230,100,${pulse})`;
+  ctx.fillText(txt, cx - tw/2, cy);
+}
+
+function drawZoneLabel(sx, sy, zone) {
+  ctx.font = '8px monospace';
+  ctx.fillStyle = zone.label + 'bb';
+  ctx.fillText(zone.name.toUpperCase(), sx + 6, sy + 16);
+  // Subtle underline
+  const tw = ctx.measureText(zone.name.toUpperCase()).width;
+  ctx.fillStyle = zone.label + '44';
+  ctx.fillRect(sx + 6, sy + 18, tw, 1);
+}
+
+function drawMinimap(pwx, pwy) {
+  const MW = 80, MH = 56;
+  const mx = canvas.width - MW - 6;
+  const my = 6;
+
+  // Background
+  ctx.fillStyle = 'rgba(0,0,0,0.7)';
+  ctx.fillRect(mx - 1, my - 1, MW + 2, MH + 2);
+  ctx.fillStyle = 'rgba(25,45,25,0.88)';
+  ctx.fillRect(mx, my, MW, MH);
+
+  // Zone overlays
+  if (currentVariant === 'c' && vdata.zones) {
+    vdata.zones.forEach(z => {
+      ctx.fillStyle = z.color;
+      ctx.fillRect(
+        mx + Math.floor(z.x * MW / WORLD_W),
+        my + Math.floor(z.y * MH / WORLD_H),
+        Math.ceil(z.w * MW / WORLD_W),
+        Math.ceil(z.h * MH / WORLD_H)
+      );
+    });
+  }
+
+  // Trees
+  ctx.fillStyle = '#2a4a24';
+  (vdata.trees || []).forEach(([tx, ty]) => {
+    ctx.fillRect(mx + Math.floor(tx * MW / WORLD_W), my + Math.floor(ty * MH / WORLD_H), 1, 1);
+  });
+
+  // Objects
+  const objColors = { library:'#8b2020', board:'#886614', shrine:'#3355cc' };
+  vdata.objects.forEach(obj => {
+    ctx.fillStyle = objColors[obj.type] || '#aaa';
+    const ox = mx + Math.floor(obj.wx * MW / WORLD_W);
+    const oy = my + Math.floor(obj.wy * MH / WORLD_H);
+    ctx.fillRect(ox - 1, oy - 1, 3, 3);
+  });
+
+  // NPC dots
+  npcStates.forEach(npc => {
+    const nx = mx + Math.floor((npc.x / TILE) * MW / WORLD_W);
+    const ny = my + Math.floor((npc.y / TILE) * MH / WORLD_H);
+    ctx.fillStyle = npc.color;
+    ctx.fillRect(nx - 1, ny - 1, 2, 2);
+  });
+
+  // Player dot (white, larger)
+  const ppx = mx + Math.floor(pwx * MW / WORLD_W);
+  const ppy = my + Math.floor(pwy * MH / WORLD_H);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(ppx - 1, ppy - 1, 3, 3);
+
+  // Border
+  ctx.strokeStyle = 'rgba(70,110,70,0.5)';
+  ctx.lineWidth = 0.5;
+  ctx.strokeRect(mx, my, MW, MH);
+}
+
+function drawHUD() {
+  // Online count
+  ctx.font = '6px monospace';
+  const oc = `● ${vdata.onlineCount} online`;
+  const ocw = ctx.measureText(oc).width;
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.fillRect(canvas.width - ocw - 14, 70, ocw + 8, 12);
+  ctx.fillStyle = '#6dc86d';
+  ctx.fillText(oc, canvas.width - ocw - 10, 79);
+
+  // WASD hint
+  if (wasdAlpha > 0) {
+    if (wasdFading) wasdAlpha = Math.max(0, wasdAlpha - 0.006);
+    ctx.font = '7px monospace';
+    const hint = 'WASD  /  ARROWS  to move';
+    const hw = ctx.measureText(hint).width;
+    ctx.fillStyle = `rgba(0,0,0,${wasdAlpha * 0.55})`;
+    ctx.fillRect(canvas.width/2 - hw/2 - 7, canvas.height - 18, hw + 14, 13);
+    ctx.fillStyle = `rgba(180,190,160,${wasdAlpha * 0.85})`;
+    ctx.fillText(hint, canvas.width/2 - hw/2, canvas.height - 8);
+  }
+
+  // Ambient notification
+  if (notif.timer > 0) {
+    notif.timer--;
+    if (notif.timer < 50) notif.alpha = notif.timer / 50;
+    ctx.font = '6px monospace';
+    const nw = ctx.measureText(notif.text).width;
+    ctx.fillStyle = `rgba(0,0,0,${notif.alpha * 0.6})`;
+    ctx.fillRect(6, canvas.height - 22, nw + 14, 14);
+    ctx.fillStyle = `rgba(240,200,80,${notif.alpha})`;
+    ctx.fillText(notif.text, 12, canvas.height - 11);
+  }
+}
+
+// ── Update ──────────────────────────────────────────────────────────────
+function update() {
+  frameCount++;
+  const speed = 0.09;
+
+  let moved = false;
+  if (keys['w'] || keys['arrowup'])    { player.wy -= speed; moved = true; }
+  if (keys['s'] || keys['arrowdown'])  { player.wy += speed; moved = true; }
+  if (keys['a'] || keys['arrowleft'])  { player.wx -= speed; moved = true; }
+  if (keys['d'] || keys['arrowright']) { player.wx += speed; moved = true; }
+
+  player.wx = Math.max(1, Math.min(WORLD_W - 2, player.wx));
+  player.wy = Math.max(1, Math.min(WORLD_H - 2, player.wy));
+  player.moving = moved;
+  if (moved && !wasdFading) wasdFading = true;
+
+  // Update NPC wandering
+  npcStates.forEach((npc, i) => {
+    npc.bobPhase += 0.07;
+    npc.wanderTimer--;
+
+    if (npc.wanderTimer <= 0) {
+      npc.wanderTimer = 80 + Math.sin(i + frameCount * 0.001) * 60 + 60;
+      npc.wanderAngle += (Math.sin(frameCount * 0.01 + i * 2.3) - 0.5) * Math.PI * 1.2;
+    }
+
+    const homeX = npc.wx * TILE;
+    const homeY = npc.wy * TILE;
+    const maxDist = npc.wander * TILE;
+    const dist = Math.hypot(npc.x - homeX, npc.y - homeY);
+
+    if (dist > maxDist) {
+      const angle = Math.atan2(homeY - npc.y, homeX - npc.x);
+      npc.vx += (Math.cos(angle) * 0.4 - npc.vx) * 0.1;
+      npc.vy += (Math.sin(angle) * 0.4 - npc.vy) * 0.1;
+    } else {
+      const ws = npc.reading ? 0.15 : 0.3; // readers wander slower
+      npc.vx += (Math.cos(npc.wanderAngle) * ws - npc.vx) * 0.04;
+      npc.vy += (Math.sin(npc.wanderAngle) * ws - npc.vy) * 0.04;
+    }
+
+    npc.x += npc.vx;
+    npc.y += npc.vy;
+  });
+}
+
+// ── Render ──────────────────────────────────────────────────────────────
+function render() {
+  const W = canvas.width;
+  const H = canvas.height;
+  const t = frameCount;
+
+  const playerPx = player.wx * TILE;
+  const playerPy = player.wy * TILE;
+  cam.x = playerPx - W / 2;
+  cam.y = playerPy - H / 2;
+
+  // Void
+  ctx.fillStyle = '#111a0f';
+  ctx.fillRect(0, 0, W, H);
+
+  // ── Tiles ──
+  const tx0 = Math.max(0, Math.floor(cam.x / TILE));
+  const tx1 = Math.min(WORLD_W, Math.ceil((cam.x + W) / TILE) + 1);
+  const ty0 = Math.max(0, Math.floor(cam.y / TILE));
+  const ty1 = Math.min(WORLD_H, Math.ceil((cam.y + H) / TILE) + 1);
+
+  for (let ty = ty0; ty < ty1; ty++) {
+    for (let tx = tx0; tx < tx1; tx++) {
+      const sx = Math.floor(tx * TILE - cam.x);
+      const sy = Math.floor(ty * TILE - cam.y);
+      drawGrassTile(sx, sy, tx, ty);
+    }
+  }
+
+  // ── Zone overlays (variant C only) ──
+  if (currentVariant === 'c' && vdata.zones) {
+    vdata.zones.forEach(z => {
+      const sx = Math.floor(z.x * TILE - cam.x);
+      const sy = Math.floor(z.y * TILE - cam.y);
+      ctx.fillStyle = z.color;
+      ctx.fillRect(sx, sy, z.w * TILE, z.h * TILE);
+      drawZoneLabel(sx, sy, z);
+    });
+  }
+
+  // ── Build sorted render list ──
+  const renderables = [];
+
+  vdata.objects.forEach(obj => {
+    renderables.push({ type:'object', obj, sortY: obj.wy + 1.5 });
+  });
+
+  (vdata.trees || []).forEach(([tx, ty]) => {
+    renderables.push({ type:'tree', tx, ty, sortY: ty + 0.5 });
+  });
+
+  npcStates.forEach(npc => {
+    renderables.push({ type:'npc', npc, sortY: npc.y / TILE });
+  });
+
+  renderables.push({ type:'player', sortY: player.wy });
+
+  renderables.sort((a, b) => a.sortY - b.sortY);
+
+  // ── Draw renderables ──
+  renderables.forEach(r => {
+    if (r.type === 'tree') {
+      const sx = Math.floor(r.tx * TILE - cam.x - 6);
+      const sy = Math.floor(r.ty * TILE - cam.y - 24);
+      // Cull off-screen
+      if (sx < -40 || sx > W + 10 || sy < -50 || sy > H + 10) return;
+      drawTree(sx, sy);
+    }
+
+    else if (r.type === 'object') {
+      const { obj } = r;
+      const sx = Math.floor(obj.wx * TILE - cam.x - 32);
+      const sy = Math.floor(obj.wy * TILE - cam.y - 52);
+      if (sx < -80 || sx > W + 20 || sy < -70 || sy > H + 20) return;
+
+      if (obj.type === 'library') drawLibrary(sx, sy);
+      else if (obj.type === 'board')   drawBoard(sx, sy);
+      else if (obj.type === 'shrine')  drawShrine(sx, sy, t);
+
+      // Press E prompt if player is nearby
+      const dx = obj.wx - player.wx;
+      const dy = obj.wy - player.wy;
+      if (Math.hypot(dx, dy) < 3.5) {
+        drawPressE(
+          Math.floor(obj.wx * TILE - cam.x),
+          Math.floor(obj.wy * TILE - cam.y - 58),
+          t
+        );
+      }
+    }
+
+    else if (r.type === 'npc') {
+      const { npc } = r;
+      const sx = Math.floor(npc.x - cam.x - 6);
+      const sy = Math.floor(npc.y - cam.y - 22);
+      if (sx < -30 || sx > W + 10 || sy < -40 || sy > H + 10) return;
+      drawCharacter(sx, sy, npc.bobPhase, npc.color, npc.hair, false);
+      drawNameTag(sx, sy, npc.name, npc.reading, npc.bobPhase);
+    }
+
+    else if (r.type === 'player') {
+      const sx = Math.floor(W / 2 - 6);
+      const sy = Math.floor(H / 2 - 22);
+      const bob = player.moving ? frameCount * 0.14 : 0;
+      drawCharacter(sx, sy, bob, '#5588cc', '#224488', true);
+    }
+  });
+
+  // ── UI ──
+  drawMinimap(player.wx, player.wy);
+  drawHUD();
+}
+
+// ── Loop ────────────────────────────────────────────────────────────────
+function loop() {
+  update();
+  render();
+  requestAnimationFrame(loop);
+}
+
+// ── Variant switching ────────────────────────────────────────────────────
+function setVariant(key, btn) {
+  document.querySelectorAll('.vtab').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  initVariant(key);
+}
+
+// ── Boot ─────────────────────────────────────────────────────────────────
+initVariant('a');
+loop();
+</script>
+</body>
+</html>
